@@ -1,5 +1,31 @@
-# run workspaces (source snapshots, trajectories) are large and reproducible
-/runs/
-# user-supplied fix patches and derived cases may be kept locally only
+# SKILL-SIF: only the driver, role files, config, docs, links, and the empty
+# directory skeleton are tracked. Everything a loop produces stays local:
+# collected material, cases, run workspaces, skill generations, scores,
+# lessons, the session report, archives, and the loop state.
+
+# collected material and cases
 /inbox/*
 !/inbox/.gitkeep
+/cases/refine/*
+!/cases/refine/.gitkeep
+/cases/test/*
+!/cases/test/.gitkeep
+
+# loop state and results
+/runs/
+/generations/*
+!/generations/.gitkeep
+/scores/*
+!/scores/.gitkeep
+/lessons/*
+!/lessons/.gitkeep
+/archive/*
+!/archive/.gitkeep
+/state.json
+/REPORT.md
+
+# case kernels from the earlier PoC design
+/vmimg/
+
+# bytecode left by running bin/sif
+__pycache__/

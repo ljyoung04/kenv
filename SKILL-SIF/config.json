@@ -1,7 +1,10 @@
 {
+  "benchmark": "blind-root-cause: cases are a vulnerable source snapshot plus the upstream fix patch; no PoC, exploit, or VM",
   "target_skills": {
-    "vuln-discovery": {"mode": "protected", "part": "root cause (Part 1)"},
-    "dynamic-validation": {"mode": "editable", "part": "KASAN reproducer (Part 2); only the sif:editable block may change"}
+    "vuln-discovery": {
+      "mode": "protected",
+      "part": "blind static root cause"
+    }
   },
   "max_rounds": 10,
   "patience": 2,
@@ -21,27 +24,10 @@
   "diagnoser_model": "opus",
   "model_id": "claude-opus-5-5",
   "effort": "medium",
-  "guest_fs": "images/x64",
-  "poc": {
-    "enabled": true,
-    "compile": ["gcc", "-O2", "-static", "-pthread", "-o", "poc", "poc.c"],
-    "default_timeout_sec": 120,
-    "max_timeout_sec": 300,
-    "boot_timeout_sec": 240,
-    "verify_attempts": 3,
-    "score_attempts": 3,
-    "infra_retries": 2,
-    "match_frames": 6,
-    "detector_max_boots": 6,
-    "detector_max_attempts": 20,
-    "smp": 2,
-    "mem": "3.5G"
-  },
   "budget": {
     "max_cases": 40,
-    "max_wall_hours": 72,
+    "max_wall_hours": 168,
     "max_parallel_agents": 5,
-    "max_parallel_vms": 4,
     "max_disk_gb": 60
   },
   "promote": {
@@ -53,7 +39,7 @@
     "--permission-mode",
     "acceptEdits",
     "--allowedTools",
-    "Read,Grep,Glob,Write,Edit,Agent,Bash(rg:*),Bash(grep:*),Bash(sed:*),Bash(ls:*),Bash(cat:*),Bash(wc:*),Bash(find:*),Bash(head:*),Bash(tail:*),Bash(sha256sum:*),Bash(gcc:*),Bash(date:*),Bash(sleep:*),Bash(/workspace/tools/vm.sh:*)",
+    "Read,Grep,Glob,Write,Edit,Agent,Bash(rg:*),Bash(grep:*),Bash(sed:*),Bash(ls:*),Bash(cat:*),Bash(wc:*),Bash(find:*),Bash(head:*),Bash(tail:*),Bash(sha256sum:*),Bash(date:*)",
     "--disallowedTools",
     "WebSearch,WebFetch,Skill"
   ]

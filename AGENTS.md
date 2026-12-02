@@ -112,8 +112,7 @@ without the diagnostic message and `boot.log` evidence.
 │       ├── vm.pid                 QEMU PID
 │       └── boot.log               serial console log
 ├── agent/                         agent-generated research artifacts
-├── SKILL-SIF/                     skill self-improvement workspace (`skill-sif` skill only;
-│                                  it also owns `profiles/sif-*` and `kernels/sif-*`)
+├── SKILL-SIF/                     skill self-improvement workspace (`skill-sif` skill only)
 ├── user/                          user-owned material; preserve it
 ├── save/                          saved material; preserve it
 ├── commands.txt                   user and automation command recipes
@@ -189,9 +188,10 @@ the skill for the current stage.
   assumptions, not just a summary of the conversation.
 - `user/tmp/` holds the earlier Codex-oriented copies of these rules for
   reference only.
-- `SKILL-SIF/` is the benchmark and self-improvement loop for
-  `vuln-discovery` and the reproducer part of `dynamic-validation`. It is
-  not a research stage. Enter it only through the `skill-sif` skill, and
+- `SKILL-SIF/` is the blind bug-finding benchmark and self-improvement
+  loop for `vuln-discovery`: cases are built from public root-cause
+  write-ups and upstream fix patches only (no exploit or reproducer
+  material), and runs are static. It is not a research stage. Enter it only through the `skill-sif` skill, and
   only when the user explicitly asks; once started it runs unattended and
   may write back an improved skill only through its guarded
   `bin/sif promote --auto`. Do not read its cases or ground truth during
