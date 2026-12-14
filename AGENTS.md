@@ -76,14 +76,15 @@ part of the request.
 Name every agent-created VM `<task>_<unix-timestamp>`, with a descriptive task
 made from letters, digits, `_`, or `-`. If a stopped directory already has that
 name, use a new timestamp. Generic names such as `a`, `vm`, `vm1`, `test`, and
-`debug` belong to users; never create, stop, remove, or reuse them.
+`debug` belong to users. Unless the user explicitly tells you to, do not create
+a VM with such a name, and do not operate on (connect to, stop, remove, or
+reuse) any VM this task did not create. If the work needs one, ask the user.
 
 `run` refuses to overwrite an existing VM directory. `--isolated` (or
 `NET_ISOLATED=1` in the profile) cuts the guest off from the host and the
 outside network while SSH and GDB forwarding keep working. `kill` stops QEMU but
 keeps logs and metadata. `rm` deletes a stopped VM directory and refuses a live
-VM. Do not operate on a VM that this task did not create unless the user
-explicitly identifies it as the target.
+VM.
 
 For `vm.sh ssh`, interpret exit status together with stderr diagnostics:
 
@@ -139,8 +140,6 @@ Keep task-generated PoCs, logs, patches, and notes under a dedicated
   block devices unless the user explicitly requests that host-side action.
 - Transfer research inputs with `vm.sh ... scp`. Use `--shared` only when the
   user has asked for a shared host directory.
-- `envsetup.sh`, `run-vm.sh`, `ssh.sh`, and `scp.sh` are removed legacy entry
-  points. Do not recreate or invoke them.
 - Treat profile files as executable shell code and inspect untrusted profile
   content before sourcing it.
 
@@ -169,8 +168,9 @@ the skill for the current stage.
   then record `INFRA_BLOCKED` and move on. Only these wait for the user:
   official-service actions other than the session-start `info` query,
   submission or disclosure, exploit development, host changes or anything
-  needing sudo, changes to `user/`/`save/`/other tasks' material, and git
-  commits. Record them as `AWAITING_APPROVAL` and continue with the rest.
+  needing sudo, changes to `user/`/`save/`/other tasks' material, operating
+  on a VM this task did not create, and git commits. Record them as
+  `AWAITING_APPROVAL` and continue with the rest.
 - Local validation does not authorize `vuln-test` on the official service.
   A patch does not authorize submission or disclosure.
 - Subagent settings: kernelCTF research uses `model: "opus"` (Opus 5.5)
@@ -186,8 +186,6 @@ the skill for the current stage.
   verdicts, evidence paths, and SHA-256. A handoff carries Candidate-ID,
   Target-ID, exact revision and config, verdict, evidence, and open
   assumptions, not just a summary of the conversation.
-- `user/tmp/` holds the earlier Codex-oriented copies of these rules for
-  reference only.
 - `SKILL-SIF/` is the blind bug-finding benchmark and self-improvement
   loop for `vuln-discovery`: cases are built from public root-cause
   write-ups and upstream fix patches only (no exploit or reproducer
@@ -201,7 +199,9 @@ the skill for the current stage.
 
 The official kernelCTF repo is checked out, user-owned and unmodified, under
 `user/kctf/security-research/kernelctf/` (client, simulator, config checker,
-rules, style guide). Do not edit anything under `user/`. Drive the official
+rules, style guide). Do not edit anything under `user/` unless the user
+explicitly tells you to; if the work needs such a change, ask the user. Drive
+the official
 client, simulator, and config checker through the wrapper `tools/kctf.sh`,
 which derives paths from its own location (override with `KCTF_DIR=`) and
 enforces the official-service gate.
