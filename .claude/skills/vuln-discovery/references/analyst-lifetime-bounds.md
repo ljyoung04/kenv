@@ -45,6 +45,18 @@ have checked it. For each object you reason about:
 2. Open every `PUT`, `UNPUBLISH`, `FREE`, `ASYNC-*`, and `ERR-UNWIND` row at
    its cited line.
 3. Record added, corrected, and missing rows under `Inventory corrections`.
+4. For every `FREE` of an object that was ever `PUBLISH`ed where other
+   threads, softirq, or RCU readers can find it, pair the free with the
+   `UNPUBLISH` before it on the same path, and name what separates the two:
+   a grace period (`kfree_rcu`, `call_rcu`, `synchronize_rcu`), a reader
+   drain, or a lock that every reader holds. Do this on every path that
+   frees, not only the normal release: rollback of an operation that had
+   already published the object (a later step failed or a limit was hit),
+   garbage collection, and replace-and-free sequences, where whatever the
+   old copy points to must stay valid until the new copy is published and
+   readers of the old one have drained. A
+   pair with nothing between the unpublish and the free goes into the
+   relation table as a candidate, even when the reference counts balance.
 
 ## Step 2 — Model what the attacker can do
 
@@ -75,16 +87,22 @@ name what keeps the object alive at that point, and cite the evidence:
 | Justification | What must hold |
 |---|---|
 | Held reference | Acquired before the use and released after it, at cited sites. A lookup acquires with `*_inc_not_zero`, or under the lock the free path takes, so it cannot revive a dying object |
-| Lock | The free path takes the same lock and unpublishes the object, or marks it dead, under that lock before freeing. The use path holds the lock from lookup to last access, or revalidates after re-acquiring it |
+| Lock | The free path takes the same lock and unpublishes the object, or marks it dead, under that lock before freeing. The use path holds the lock from lookup to last access, or revalidates after re-acquiring it. A lock, flag, or count stored inside the object whose lifetime is in question guards nothing unless something else keeps that object alive while it is taken; locking a `SLAB_TYPESAFE_BY_RCU` object does not pin it |
 | RCU | The use stays inside one read-side section from lookup to last access. The free waits a grace period after unpublish (`kfree_rcu`, `call_rcu`, `synchronize_rcu`). For `SLAB_TYPESAFE_BY_RCU`, identity is re-checked after taking a reference |
 | Owner pin | An owner keeps the object alive, for example the file pinned by `fdget()` for the syscall. Show why no other entry (close, unlink, disconnect, netns exit) can release that owner meanwhile |
-| Teardown ordering | Teardown waits for this user (`cancel_work_sync`, `timer_delete_sync` / `timer_shutdown_sync`, `flush_workqueue`, a completion, a refcount drain), and the user cannot re-arm after the wait |
+| Teardown ordering | Teardown waits for this user (`cancel_work_sync`, `timer_delete_sync` / `timer_shutdown_sync`, `flush_workqueue`, a completion, a refcount drain), and the user cannot re-arm after the wait. "Set a dying flag, then cancel synchronously" covers only arm sites that test the flag and arm under a lock the teardown also takes, or a teardown primitive that refuses later arming (`disable_work_sync`, `timer_shutdown_sync`). An arm site that tests a flag locklessly and then queues can pass its test before the flag is set and queue after the cancel returns; list every arm site, including those in other files |
 
 A use with no justification you can cite is a candidate. A use that has a
 justification is not safe yet; attack the justification. Does it cover
 every path to the use, including error and retry paths, the window between
 lookup and get, and the window between unlock and relock? Is the free path
-guaranteed to observe it?
+guaranteed to observe it? If the free path enters the lock, wait, or drain
+only when a lockless check says it must (a fast path that skips it when a
+pointer is clear or a count is zero), list every write to the checked state,
+including writes the use path itself makes before its last access, and ask
+whether one of them lets the free path skip the synchronization. When one
+function shows such a gap, re-check every other function that clears the
+same pointer or count.
 
 ### 3.2 Relate every free to every use
 
@@ -100,12 +118,24 @@ threads or contexts. `none found` in the ordering column makes the row a
 candidate. When a pair is ruled out because one side is unreachable, say
 so and cite the gate.
 
-### 3.3 Balance references across functions
+### 3.3 Balance references and undo effects across functions
 
 For every get, find the put on every path, including error paths. Record
 the convention whenever a function consumes (takes over) a reference or
 only borrows it. An extra put frees too early, which is a use-after-free. A
 missing put leaks the object; record it at lower priority.
+
+Counts are not the only state an operation leaves behind. Pair each
+forward operation with its inverse (add and remove, attach and detach,
+link and unlink, the normal release and the error unwind). List every effect of the forward operation:
+a reference taken, a container or list linkage, a pointer stored in
+another object (a back-pointer or an owner pointer), a counter, a flag.
+Then check that the inverse undoes each effect on every branch, for every
+kind of object it handles, and for every caller, including callers that
+pass different flags or run in a different state. Read the forward and the
+inverse side by side, condition by condition. An effect that is not undone
+on some branch can leave another object pointing at memory that is about to
+be freed.
 
 ### 3.4 Relations worth checking
 
@@ -203,6 +233,15 @@ For each source → sink path, list every check, then ask:
 - In nested length or TLV parsing, can a remaining-length subtraction
   underflow? Are `skb` linear-data assumptions backed by
   `pskb_may_pull()`?
+- Is every branch covered? When a length, offset, or index is computed
+  differently on different branches, check each
+  branch's formula against every term carried in from earlier calls or
+  earlier iterations, and read the function to the last use of the value,
+  not only its first part. For a parser or state machine, list each way
+  its loop can exit (end of input in each state, an error, an early
+  return) and check that the state left behind is valid for the code that
+  uses it next. A path that is consistent on normal completion
+  is not checked until its other exits are.
 
 ### 4.5 Value flow
 
@@ -234,6 +273,20 @@ directions. These contracts often decide a verdict:
 - `SLAB_TYPESAFE_BY_RCU`, where memory can be reused for a new object of
   the same type inside a read-side section
 
+Contracts between components are checked the same way, and they have to be
+searched for, not only judged once suspected:
+
+- For each site in the target that installs, copies, or registers an ops
+  table or callback pointer, record which object the callbacks will be
+  called with, which private-data accessor or `container_of` they use on it,
+  and whether that object has that layout in every case.
+- When the target's safety depends on state that pluggable implementers must
+  keep, table every compiled implementer: does each operation keep that
+  state, and does its init refuse the contexts it does not support? "Safe
+  while X holds" stays open until the table is complete.
+
+A confirmed lifetime defect in the same operation does not end this check.
+
 ## Step 6 — Falsify, decide, stop
 
 - Apply the Required falsification questions in `SKILL.md` to every
@@ -247,6 +300,14 @@ directions. These contracts often decide a verdict:
 - **Priors are not evidence.** "Mature code", "identical to another tree",
   "heavily fuzzed", "would have been found", and "unlikely" can order your
   work. They cannot reject a candidate or support one.
+- **"It is cleaned up later" is a claim, not a guard.** The same goes for
+  "all of them are freed together" and "the final release handles it".
+  Before such an argument rejects a hypothesis, record two answers from
+  source: what other contexts can do with the object between the partial
+  step and the later cleanup, and which state would make the cleanup skip
+  or miss this object. For a group, show that membership is decided and
+  freed under one lock with no member added or left out in between. Without
+  both answers the hypothesis stays open.
 - **Eligibility is not a technical verdict.** A valid defect that is out of
   a program's scope keeps its technical status. Eligibility goes in its own
   field.
@@ -268,10 +329,12 @@ directions. These contracts often decide a verdict:
   earlier guard directly. Is it present at the cited location in this
   revision? Does it cover every path to the use, including error paths,
   async paths, and alternate entries?
-- **Stop the target** when all four hold: every release-side site of every
+- **Stop the target** when all of these hold: every release-side site of every
   main object appears in the relation table; every attacker-reachable use
   has a justification or a candidate; every user-controlled field has a
-  value flow or a recorded check; and every candidate has a status.
+  value flow or a recorded check; every parser, state machine, or multi-pass
+  builder in the target has its exit table (Output item 5), also when a
+  defect was already found in it; and every candidate has a status.
 
 ## Output
 
@@ -283,7 +346,11 @@ Write the assigned file (`analysis/<target-id>.md`, or
 2. Inventory corrections
 3. State machine for each object
 4. Free/use relation tables
-5. Value flows
+5. Value flows, and for each parser, state machine, or multi-pass builder an
+   exit table: `loop | exit | state still pending (flags, counts, placeholder
+   indices) | code that resolves it, or its first later use`. Nested loops
+   get their own rows. "Always consumed later" needs the row where input
+   ends right after that state was set
 6. Candidate records in the `SKILL.md` format, including rejected ones
 7. Coverage for each object: release-side sites analyzed out of the total,
    uses justified, user-controlled fields traced, and what was left and why

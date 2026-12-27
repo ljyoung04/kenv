@@ -38,7 +38,7 @@ the changelog. Both are short.
   agent never sends mail, opens PRs, or contacts maintainers. Preparing
   the files is the whole job; the user sends them.
 - Never add `Signed-off-by:`. Only the human submitter can certify the DCO.
-- Subagents, when used: in kernelCTF research `model: "opus"` (Opus 5.5),
+- Subagents, when used: in kernelCTF research `model: "opus"` (Opus 5.6),
   `effort: "max"`; otherwise `model: "opus"` with no effort set. A model or
   effort the user names for the request wins. Record the model ID and effort
   used; on a model error retry once with the same settings, then do the work

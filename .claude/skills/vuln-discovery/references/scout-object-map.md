@@ -157,9 +157,9 @@ Row kinds:
 | `USE` | Field read or write, or the object passed on to another function |
 | `PUT` | Reference dropped |
 | `UNPUBLISH` | Removed from a container, or a shared pointer cleared |
-| `FREE` | Memory released, directly or deferred (`kfree_rcu`, `call_rcu`, a work item) |
+| `FREE` | Memory released, directly or deferred (`kfree_rcu`, `call_rcu`, a work item). Note whether lockless or RCU readers can still reach the object here, and what separates its `UNPUBLISH` from this free |
 | `ASYNC-ARM` / `ASYNC-CANCEL` / `ASYNC-RUN` | A timer, work item, tasklet, RCU callback, or completion that references the object: where it is armed, where it is cancelled (note `_sync` or not), and the callback body |
-| `ERR-UNWIND` | Put or free on an error path of an allocation or initialization function |
+| `ERR-UNWIND` | Put or free on an error path of an allocation or initialization function, and every rollback that undoes a `PUBLISH` when a later step of the same operation fails |
 
 `Locks held` lists locks taken earlier in the same function, or asserted
 (`lockdep_assert_held`, `__must_hold`, a documented rule). Write `caller?`

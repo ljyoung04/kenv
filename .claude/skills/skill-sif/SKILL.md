@@ -1,6 +1,6 @@
 ---
 name: skill-sif
-description: Run the SKILL-SIF self-improvement loop in /workspace/SKILL-SIF as a blind bug-finding benchmark. The orchestrator collects real, already-fixed kernel bugs from public root-cause write-ups (by default the docs/vulnerability.md of kernelCTF submissions in google/security-research pull requests) and their upstream fix patches only, never exploits or reproducers; builds cases from the vulnerable source snapshot with the fix patch as the hidden answer key; runs a skill group (vuln-discovery) and a no-skill control group several times per case on Opus 5.5 at medium effort, statically and without VMs; scores whether the runs locate the fixed root cause (CWE, function, statement); turns repeated misses into lessons; edits copies of the skill; and writes an improved copy back only when guarded conditions hold. Use ONLY when the user directly and explicitly asks for it (names SKILL-SIF or /skill-sif, or asks to benchmark or self-improve the kernel vulnerability skills). Never start it on your own initiative, as a side step of an audit, or because another skill or agent suggested it. Once started it runs unattended to the end.
+description: Run the SKILL-SIF self-improvement loop in /workspace/SKILL-SIF as a blind bug-finding benchmark. The orchestrator collects real, already-fixed kernel bugs from public root-cause write-ups (by default the docs/vulnerability.md of kernelCTF submissions in google/security-research pull requests) and their upstream fix patches only, never exploits or reproducers; builds cases from the vulnerable source snapshot with the fix patch as the hidden answer key; runs a skill group (vuln-discovery) and a no-skill control group several times per case on Opus 5.6 at medium effort, statically and without VMs; scores whether the runs locate the fixed root cause (CWE, function, statement); turns repeated misses into lessons; edits copies of the skill; and writes an improved copy back only when guarded conditions hold. Use ONLY when the user directly and explicitly asks for it (names SKILL-SIF or /skill-sif, or asks to benchmark or self-improve the kernel vulnerability skills). Never start it on your own initiative, as a side step of an audit, or because another skill or agent suggested it. Once started it runs unattended to the end.
 ---
 
 # SKILL-SIF: self-improving the kernel bug-finding skill
@@ -71,7 +71,7 @@ lessons, or in a run's output.
 
 ## Settings (fixed for the whole loop)
 
-- Every subagent: `model: "opus"` (Opus 5.5, `claude-opus-5-5`),
+- Every subagent: `model: "opus"` (Opus 5.6, `claude-opus-5-6`),
   `effort: "medium"`, `subagent_type: "general-purpose"`. This includes the
   workers a detector dispatches while following the skill copy; `task.md`
   and the role files tell them so, overriding the skill's own table.
@@ -80,7 +80,7 @@ lessons, or in a run's output.
   not change `detector_model`, `model_id`, `effort`, `runs_per_case`, the
   role files, or the task templates during a loop: scores from different
   settings are not comparable. If the `opus` alias resolves to a version
-  other than Opus 5.5, record it and do not compare scores across that
+  other than Opus 5.6, record it and do not compare scores across that
   change.
 - Budget (`config.json` → `budget`): maximum cases, wall hours, parallel
   agents, and disk. `bin/sif status` shows usage; when a budget is
@@ -156,7 +156,7 @@ nothing more; rule 3 applies to them too.
   the root cause well enough to pick one function and statement.
 - One case per distinct fix. A CVE often has several PRs (`_lts`, `_cos`,
   `_mitigation`, reopenings): take one.
-- Prefer bugs fixed after the model's knowledge cutoff (Opus 5.5: June
+- Prefer bugs fixed after the model's knowledge cutoff (Opus 5.6: October
   2026), such as recent and still-open PRs. Older ones are allowed but are
   more likely to be memorised.
 - Spread weakness classes (UAF, OOB, race, refcount, integer, type

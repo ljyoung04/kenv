@@ -28,7 +28,7 @@ root cause를 찾는지 채점한다. 같은 조건에서 스킬 없이 푸는 �
 ## 루프
 
 ```text
-오케스트레이터(세션)                          서브에이전트 (Opus 5.5, effort medium)
+오케스트레이터(세션)                          서브에이전트 (Opus 5.6, effort medium)
 ─────────────────────────────────           ─────────────────────────────────────
 케이스 수집(인터넷 허용: vulnerability.md, 수정 패치, 소스 스냅샷, config) → case add/review
 dispatch control   ──────────────────명령──▶ control × 케이스 × 3회 (스킬 없음, 정적)

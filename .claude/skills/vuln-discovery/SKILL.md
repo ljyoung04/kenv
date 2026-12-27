@@ -55,7 +55,7 @@ not on the pass.
 
 | Task | Workers | Agent tool settings |
 |---|---|---|
-| kernelCTF research (finding bugs to submit) | every worker: scout, object map, analyst, re-verifier | `model: "opus"` (Opus 5.5, `claude-opus-5-5`), `effort: "max"` |
+| kernelCTF research (finding bugs to submit) | every worker: scout, object map, analyst, re-verifier | `model: "opus"` (Opus 5.6, `claude-opus-5-6`), `effort: "max"` |
 | SKILL-SIF benchmark run | every worker the detector dispatches | `model: "opus"`, `effort: "medium"` (the run's `task.md` states it and wins over this table) |
 | Any other audit | every worker | `model: "opus"`, effort not set |
 
@@ -67,7 +67,7 @@ gates, `targets.md`, and `FINDINGS.md`.
   user names one for the request.
 - Always pass `model` and, where the table gives one, `effort` explicitly.
   Record the model ID and effort actually used in `Produced-by`. If the
-  `opus` alias resolves to a version other than Opus 5.5, record that.
+  `opus` alias resolves to a version other than Opus 5.6, record that.
 - If a worker fails on a model limit or error, retry it once with the same
   settings. If it fails again, do that pass yourself and record it. Do not
   substitute another model (no `sonnet`, `fable`, or `haiku`).
@@ -301,9 +301,59 @@ Consolidate into `agent/<research-name>/targets.md`:
 5. Set the number of analyst targets from the budget. Analyst runs are the
    main cost.
 
-Prioritize by reachability × security relevance × attacker control. Keep
-`unknown` reachability targets when resolving the unknown is cheap. Use
-scout leads only to order the work, and do not copy them into `targets.md`.
+Fill the analyst slots in this order, and record for each target which rule
+placed it:
+
+1. **Privilege tier first.** Rank by the fewest privileges the entry needs
+   under the threat model (none; user namespace; a capability or a
+   non-default sysctl; root). Fill slots from the lowest tier before taking
+   any target from a higher one. Resolve an `unknown` gate when that is
+   cheap; do not let it push a target below a tier it may belong to.
+   An object's lifetime takes the tier of its least-privileged participant:
+   keep its readers, its writers, and the code that frees it in one target
+   instead of deferring the side that frees because its entry needs more.
+2. **Within a tier, break ties by mechanism**, taken from the scout records
+   (`Key objects`, `Boundary`, `Attacker-control`), not by how concrete a
+   lead sounds:
+   - objects that lockless or RCU readers, softirq, or async contexts reach,
+     and that are freed on a refcount-to-zero, teardown, garbage-collection,
+     or rollback path;
+   - the lockless readers that walk a container whose writers (add, remove,
+     error unwind) are already selected: take them in the same or the next
+     target rather than deferring them as a separate data path;
+   - multi-step operations whose failure or cancellation path is written by
+     hand rather than shared with the normal release path;
+   - length, offset, or index arithmetic driven by syscall arguments and
+     carried across calls; parsers of attacker-supplied bytes; source
+     comments that warn of negative, overflowing, or unchecked values.
+3. **Not signals.** "Mature", "heavily fuzzed", or "looks correct on a first
+   read" never rank a target up or down. A lead that exists only in code
+   under an unset config option is not compiled ("Config is ground truth")
+   and gets no slot.
+4. **Sweep what is deferred.** Before §4, give every deferred target of the
+   lowest tier that scouts rated high reachability and high relevance a
+   short sweep, one worker per few targets: at each free of an object other
+   contexts can reach, what separates its unpublish from the free; at each
+   user-driven length, offset, or index, which check bounds it; at each
+   hand-written undo path, whether it restores everything the operation
+   changed; at each ops table or callback installed or registered, whether
+   it fits every object and context it can be used with (analyst Step 5). Naming a check is not an answer until you have read the
+   conditions under which it is skipped.
+   The sweep is a required record, not an option for leftover budget.
+   Reserve its workers when you set the number of analyst targets, and take
+   an analyst slot away rather than drop the sweep. Write the table in
+   `targets.md` when Gate A closes, one row per deferred target: `target |
+   sites checked | answer with path:line | swept, promoted, or unreviewed`.
+   The sweep also covers, from the next higher tier in scope, the targets
+   scouts rated highest for relevance (at least one): tier orders the work,
+   it does not remove it.
+   A row with no answer promotes that target to a full analyst pass. §4 does
+   not start while a row is empty; `unreviewed` needs the reason the sweep
+   could not run, and "budget" alone is not one while an analyst target of
+   the same tier is still unstarted.
+
+Use scout leads only to order the work within these rules, and do not copy
+them into `targets.md`.
 
 ### 2b. Object maps
 
@@ -393,6 +443,24 @@ Answer each question for every hypothesis:
 - Does the outcome cross a security boundary, or is it a functional bug or a
   self-only failure?
 
+**A rejection is a record, not a remark.** Naming a guard does not reject a
+hypothesis. For a lifetime or race hypothesis, `Falsification` must state:
+
+1. the guard (`path:line`), and the full condition under which it runs or is
+   skipped, read at the check itself, including inline wrappers;
+2. the value of that condition on the exact path that frees, and every write
+   that changes it, including writes by the using path before its last
+   access;
+3. the order tried against it: the user passes its check first, the freeing
+   side then runs to completion, the user continues. Cite the lock, wait, or
+   reference that forbids this order. That a test is atomic, or that nothing
+   clears a flag, does not forbid it;
+4. for each role the object can have (owner or container, member, copy), what
+   the objects that survive it still point to.
+
+If one of these is missing the status stays `HYPOTHESIS`. This holds for
+in-session work and for sweep rows marked safe as well.
+
 Keep falsified hypotheses with the reason and the evidence location. If
 missing code or config prevents a decision, use `NEEDS_CONTEXT`. Do not fill
 the gap with guesses. "Mature code", "identical to another tree", and
@@ -414,7 +482,7 @@ Provenance: new | inherited <path>@<sha256>
 Reverification: SAME | CHANGED <old> → <new> | NOT_DONE <reason> | n/a
 Class: <manifestation via mechanism, e.g. UAF via close/ioctl race; OOB write via off-by-one index check>
 Root cause: <one sentence>
-Fix locus: <where a correct fix would go; used for dedup>
+Fix locus: <the statement(s) a minimal root-cause fix changes, path:line (§4 "Localise"); used for dedup>
 Entry path: <symbol chain from attacker input to defect>
 Attacker control: <values, objects, timing, constraints>
 Preconditions: <privileges, namespaces, config, state>
@@ -437,8 +505,12 @@ Eligibility evidence: <rules URL/time, target and LTS inclusion, unknowns>
 read directly in current source under the listed preconditions. For a
 lifetime or race defect, that includes the free/use relation and a
 permitted interleaving. For a bounds or integer defect, it includes the
-full value flow and a concrete passing value. It does not mean the bug
-reproduces or that impact is confirmed. This skill never assigns
+full value flow and a concrete passing value. When code hands an ops
+table, callback, or private-data accessor to a context it was not written
+for (a different kind of object or private-data type), the calling convention
+and the object actually passed decide the mismatch; a missing callback body
+is an unknown about impact, not a reason for `NEEDS_CONTEXT`. It does not
+mean the bug reproduces or that impact is confirmed. This skill never assigns
 `DYNAMIC_CONFIRMED`.
 
 Keep the technical status separate from program eligibility. A valid defect
@@ -446,6 +518,24 @@ outside a program's scope stays `SOURCE_CONFIRMED` or `HYPOTHESIS` with
 `KernelCTF-eligibility: INELIGIBLE`. It is never `REJECTED` for that reason.
 
 ## 4. Quality gate and dedup
+
+**Close the analysis before ranking.** Write `closing.md` in the research
+directory first. It applies whether workers or this session did the passes; a
+target is not closed because its files were read. One line per item, each
+with the path of the record that proves it, or `MISSING`:
+
+- for each analysed target: relation table, value flows, and for every
+  parser, state machine, or multi-pass builder in it the exit table (analyst
+  Output item 5), with the row where input ends right after pending state was
+  set. Another defect found in the same function does not replace the table;
+- the sweep table, with every deferred target answered;
+- every file or area in scope that was not read, and why. Recognising a
+  defect, having enough findings for the report, or saving effort is not a
+  reason.
+
+Produce each `MISSING` record now, and read the unread areas scouts rated
+high for reachability and relevance, then rank. Keep helper scripts and
+temporary files inside the research directory, never in a shared one.
 
 Before handing off, check that:
 
@@ -460,6 +550,66 @@ Before handing off, check that:
   corrections show that a scout systematically missed something, such as a
   kind of release path or an ops table, re-check that scout's other maps
   for the same miss.
+- **Localise to the fix locus, not the symptom.** Before ranking, set each
+  candidate's `Fix locus` to the statements a minimal root-cause fix would
+  change, and cite those when the location is reported:
+  - When a consumer trusts state that pluggable implementers are meant to
+    keep (an ops table's callbacks, a child or attached object), list every
+    compiled implementer and check each against that contract before
+    accepting or rejecting the hypothesis. If one implementer breaks it, the
+    locus is that implementer, or the attach- or creation-time validation
+    that should have refused it, not the consumer's check that only trusts
+    it. That a second implementer can cause the same symptom does not move
+    the locus to the consumer; it is a separate candidate.
+  - When a shared helper is correct for one caller and wrong for another
+    because of the flags, mode, or default it receives, the locus is the
+    statement that chooses them on the faulty path (the caller's call site,
+    or the helper's default), not the helper's body in general. First list
+    every caller that passes the same flags on a path where the object stays
+    alive: if there is more than one, fixing one call site leaves the others
+    broken, so the next bullet applies and the locus is in the helper.
+  - When an object is left pointing at a freed peer, finding one route to
+    that state is not the end: table every inverse or teardown branch (each
+    kind of member, each caller's flags) that unlinks the holder while it
+    stays alive, and put the locus at the branch that leaves the pointer
+    set, not at an entry check that would only avoid the state.
+  - When an object is freed while something still links to it, list every
+    link it has at the free and check that the step that retires it removes
+    each one. If completing that step closes the invalid access for every
+    path that leads there, the locus is the retiring step; the races or
+    states that lead there are its triggers, or separate lower-ranked
+    candidates. When a re-verification names such a common fix, change the
+    `Fix locus` or record why not.
+  - Report the narrowest range that holds the locus, within any line limit
+    the task sets, and check it against the record's `Fix locus` and its
+    re-verification before ranking.
+- **Rank explicitly when there are more candidates than report slots.**
+  Apply these keys in order. (1) Class: use-after-free, double free, type
+  confusion, and out-of-bounds write; then out-of-bounds read; then NULL
+  dereference; then logic, leak, and hang defects. A missing check takes the
+  class of the worst invalid access it leads to. (2) Control: can the
+  attacker bring about every precondition with calls the kernel accepts at
+  the threat model's privilege? Any configuration, option, or combination of
+  objects reached that way counts as yes, however rare it is in practice.
+  Only what the attacker cannot cause counts as no, such as an injected
+  allocation failure. Take the preconditions from the re-verification record
+  and hold every candidate to the same standard. (3) Settled fix locus.
+  (4) Evidence: a
+  candidate whose whole path, invalid access included, was read in the
+  pinned source comes before one whose effect rests on code that is absent
+  or assumed. (5) Fewer attacker steps, only when the counts differ by two or
+  more, counted the same way for all candidates. Whether the trigger is
+  sequential or a race is not a key: an interleaving the source order permits
+  counts as no extra step, and a race is never placed lower for being one.
+  Status (`SOURCE_CONFIRMED`, `HYPOTHESIS`, `NEEDS_CONTEXT`) only
+  breaks ties that remain after these.
+  Trigger privilege orders targets in Gate A, not confirmed candidates here.
+  A `NEEDS_CONTEXT` candidate with a settled locus is ranked like a
+  `HYPOTHESIS`, never dropped silently. Write the ranking as a table in
+  `FINDINGS.md` before the report, one row per candidate that was not
+  rejected: `candidate | class | attacker can cause every precondition? | locus
+  settled? | steps | status | rank`. The report takes its slots from the top of that table; a candidate
+  placed below one that loses to it on an earlier column is misranked.
 - **Candidates are deduplicated by fix, not by symptom.** Two entry points
   that a single patch would close are one root cause. One entry point that
   needs two independent patches is two candidates.
@@ -467,8 +617,10 @@ Before handing off, check that:
   recorded separately.
 - Severity wording does not go beyond the static evidence.
 
-Every `SOURCE_CONFIRMED` candidate, and any candidate that the analyst or
-the orchestrator marks as disputed, gets an independent re-verification (see
+Every `SOURCE_CONFIRMED` candidate, any candidate that the analyst or the
+orchestrator marks as disputed, and the `REJECTED` lifetime or race
+hypotheses whose rejection rests on a flag, a skippable wait, or a cleanup
+that comes later (the three most consequential, if there are more) gets an independent re-verification (see
 "How to re-verify" in §1) before it leaves this stage. To the next stage, a
 single analyst's conclusion is one more earlier agent's output.
 
@@ -479,7 +631,9 @@ lost or quietly changed.
 
 ## 5. Completion
 
-Static discovery is complete when:
+A confirmed defect does not end the audit: finish the remaining targets and
+the sweep, and record every further candidate even when a report has fewer
+slots. Static discovery is complete when:
 
 - All assigned scope is classified as audited, excluded, or unreviewed.
 - Every selected target is analyzed or has a concrete stopping reason.

@@ -173,7 +173,7 @@ the skill for the current stage.
   `AWAITING_APPROVAL` and continue with the rest.
 - Local validation does not authorize `vuln-test` on the official service.
   A patch does not authorize submission or disclosure.
-- Subagent settings: kernelCTF research uses `model: "opus"` (Opus 5.5)
+- Subagent settings: kernelCTF research uses `model: "opus"` (Opus 5.6)
   with `effort: "max"` for every worker of every stage; SKILL-SIF uses
   `model: "opus"` with `effort: "medium"`; other work uses `model: "opus"`
   with no effort set. A model or effort the user names for a request wins.
