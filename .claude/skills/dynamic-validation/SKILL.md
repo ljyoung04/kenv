@@ -8,7 +8,8 @@ description: Validate kernel vulnerability candidates from static analysis with 
 Take candidates from `vuln-discovery`. For each one, establish whether the
 defect occurs at runtime and whether it comes from the designated root cause.
 Deliver a minimal reproducer, original evidence, a causal analysis, and an
-explicit verdict with its limits.
+explicit verdict with its limits. Confirmed candidates also get a Korean
+explanation for the user (see "Completion").
 
 ## Scope
 
@@ -247,6 +248,7 @@ validation/<candidate-id>/
   repro/              final reproducer, build and run steps
   attempts/<run-id>/  commands, inputs, outputs, console/kernel logs, stop reason
   validation.md       causality, verdict, repeatability, impact class, limits
+  설명.md             Korean explanation for the user (DYNAMIC_CONFIRMED only)
   SHA256SUMS
 ```
 
@@ -254,6 +256,42 @@ validation/<candidate-id>/
 `Validation-status`, observations, source links, demonstrated privileges,
 differences between target and experiment, successes out of total, notable
 failures, and unverified impacts.
+
+### Korean explanation (`설명.md`)
+
+For every candidate that reaches `DYNAMIC_CONFIRMED`, write `설명.md` without
+being asked. This is the user's standing instruction. Write it as soon as the
+verdict is recorded, and update it when later runs change a result. One file
+per candidate; other verdicts get none.
+
+The reader is the user, who wants to understand the bug in detail without
+knowing the subsystem. Write in plain Korean sentences, explain each kernel
+term the first time it appears, and keep identifiers, paths, and log lines as
+they are. Cover, in this order:
+
+1. One-paragraph summary, with an everyday analogy if one fits
+2. Background: only the concepts and objects needed, with a small diagram of
+   how the objects point to each other
+3. The faulty code: short excerpts from both sides with `path:line` for each
+   target tree, and why the existing locks, references, or checks do not help
+4. The failure step by step: a timeline of the interleaving for a race, or a
+   worked example with concrete values for a bounds or integer defect
+5. What the reproducer does, the role of each process or thread, and what the
+   control run changes
+6. How to read the crash log: the decisive lines, each tied to section 3
+7. Why it matters, in a table that separates what was confirmed by running
+   from what is unverified
+8. Validation results per kernel, including failures, clean runs, and limits
+9. In kernelCTF research: each eligibility condition and its status, and what
+   is left for the user
+10. Fix direction, marked as untested unless a patch was validated
+11. Related files
+
+Re-check every quoted line, number, and log excerpt against the source and
+`attempts/` before saving. Do not claim more than `validation.md` does; if the
+two disagree, correct the wrong one. Explain the defect only: no exploitation
+steps. For an unpatched defect, put a note at the top not to share the file.
+Give the user its full path in the report.
 
 Merge the results into `FINDINGS.md`. Kill VMs you no longer need with
 `vm.sh -p <p> -v <v> kill`, and keep their directories as evidence. Hand
