@@ -55,7 +55,7 @@ not on the pass.
 
 | Task | Workers | Agent tool settings |
 |---|---|---|
-| kernelCTF research (finding bugs to submit) | every worker: scout, object map, analyst, re-verifier | `model: "opus"` (Opus 5.6, `claude-opus-5-6`), `effort: "max"` |
+| kernelCTF research (finding bugs to submit) | every worker: scout, object map, analyst, re-verifier | `model: "opus"` (Opus 5.6, `claude-opus-5-6`), `effort: "medium"` |
 | SKILL-SIF benchmark run | every worker the detector dispatches | `model: "opus"`, `effort: "medium"` (the run's `task.md` states it and wins over this table) |
 | Any other audit | every worker | `model: "opus"`, effort not set |
 

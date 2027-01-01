@@ -31,7 +31,7 @@ explicit verdict with its limits.
   continue with the other candidates.
 - Candidates may be worked one at a time or by subagents. Give each worker
   its own candidate, output path, VM, and build dir. Worker settings: in
-  kernelCTF research `model: "opus"` (Opus 5.6), `effort: "max"`; otherwise
+  kernelCTF research `model: "opus"` (Opus 5.6), `effort: "medium"`; otherwise
   `model: "opus"` with no effort set; a user-named model or effort wins.
   Record the model ID and effort used. On a model error retry once with
   the same settings, then do the work yourself; do not substitute another
